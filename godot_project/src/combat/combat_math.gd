@@ -5,6 +5,15 @@ extends RefCounted
 ## All hitboxes resolve cleanly in orthogonal (x, y) space so diagonal strikes never warp!
 
 const ISO_Y: float = 0.62
+const SCALE_3D: float = 0.025
+
+
+static func to_3d(world_pos: Vector2, height: float = 0.0) -> Vector3:
+	return Vector3(world_pos.x * SCALE_3D, height * SCALE_3D, world_pos.y * SCALE_3D)
+
+
+static func from_3d(pos3d: Vector3) -> Vector2:
+	return Vector2(pos3d.x / SCALE_3D, pos3d.z / SCALE_3D)
 
 
 static func to_iso(world_pos: Vector2, z: float = 0.0) -> Vector2:

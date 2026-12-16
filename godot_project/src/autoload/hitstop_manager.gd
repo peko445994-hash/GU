@@ -4,6 +4,7 @@ extends Node
 ## plus Native Gamepad Haptic Rumble for heavy tactile Monster Hunter combat feel!
 
 var hitstop_timer: float = 0.0
+var hitstop_max: float = 0.0
 var slowmo_timer: float = 0.0
 var slowmo_scale: float = 1.0
 var screen_flash: float = 0.0
@@ -12,6 +13,7 @@ var screen_flash_color: Color = Color.WHITE
 
 func reset() -> void:
 	hitstop_timer = 0.0
+	hitstop_max = 0.0
 	slowmo_timer = 0.0
 	slowmo_scale = 1.0
 	screen_flash = 0.0
@@ -20,7 +22,19 @@ func reset() -> void:
 func trigger_hitstop(frames_60fps: float) -> void:
 	var scale: float = float(GameState.tuning.get("hitstop_scale", 1.0))
 	var sec: float = (frames_60fps / 60.0) * scale
+	if sec >= hitstop_timer:
+		hitstop_max = maxf(0.001, sec)
 	hitstop_timer = maxf(hitstop_timer, sec)
+
+
+func is_hitstop_active() -> bool:
+	return hitstop_timer > 0.0
+
+
+func get_hitstop_ratio() -> float:
+	if hitstop_timer <= 0.0:
+		return 0.0
+	return clampf(hitstop_timer / maxf(0.001, hitstop_max), 0.0, 1.0)
 
 
 func trigger_slowmo(duration_sec: float, scale: float) -> void:

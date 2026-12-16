@@ -1,6 +1,8 @@
 # Godot 4 generated caches & import metadata
 .godot/
 *.import
+!godot_project/assets/models/hunter/anims/*.glb.import
+!godot_project/assets/models/boss/anims/*.glb.import
 export_presets.cfg
 *.translation
 

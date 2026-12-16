@@ -13,7 +13,7 @@ import os
 import re
 import sys
 
-ROOT = "/home/antigravity/ashblade-covenant/godot_project"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 errors = []
 warnings = []
 
@@ -180,8 +180,8 @@ def validate_gd(path: str, input_actions: set, valid_sfx: set, valid_attacks: se
 def validate_shader(path: str):
     txt = open(path, encoding="utf-8").read()
     rel = os.path.relpath(path, ROOT)
-    if "shader_type canvas_item;" not in txt:
-        errors.append(f"{rel}: missing 'shader_type canvas_item;'")
+    if "shader_type canvas_item;" not in txt and "shader_type spatial;" not in txt:
+        errors.append(f"{rel}: missing 'shader_type canvas_item;' or 'shader_type spatial;'")
     if txt.count("{") != txt.count("}"):
         errors.append(f"{rel}: unbalanced shader braces")
 

@@ -12,7 +12,7 @@ import os
 import random
 from PIL import Image, ImageDraw, ImageFilter
 
-OUT_DIR = "/home/antigravity/ashblade-covenant/godot_project/assets/art"
+OUT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "art")
 os.makedirs(OUT_DIR, exist_ok=True)
 
 

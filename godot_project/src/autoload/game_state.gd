@@ -9,7 +9,7 @@ signal hud_dirty
 enum HuntingStyle { BREAKER, PHANTOM, CLASSIC } # 破势流 / 影步流 / 古剑流
 
 var mode: StringName = &"loadout" # &"loadout", &"playing", &"paused", &"victory", &"defeat"
-var selected_style: int = HuntingStyle.BREAKER
+var selected_style: int = HuntingStyle.CLASSIC
 var selected_arts: Array[StringName] = [&"readiness", &"juncture"]
 var selected_armor_set_id: StringName = &"glade_scout"
 
@@ -17,14 +17,15 @@ var max_carts: int = 3
 
 # Live tunable combat parameters (editable at runtime in Tab Debug Drawer!)
 var tuning: Dictionary = {
-	"roll_iframes": 12.0,
-	"adept_window_frames": 14.0,
+	"roll_iframes": 15.0,
+	"adept_window_frames": 16.0,
 	"valor_gp_frames": 13.0,
 	"hitstop_scale": 1.0,
 	"boss_speed_scale": 1.0,
 	"boss_damage_scale": 1.0,
 	"hunter_damage_scale": 1.0,
 	"show_hitboxes": false,
+	"show_telegraphs": true,
 	"soft_aim_assist": true,
 	"boss_forced_attack": &"auto",
 }
@@ -73,7 +74,7 @@ func get_style_name(style_id: int = -1) -> String:
 		HuntingStyle.PHANTOM:
 			return "影步流"
 		HuntingStyle.CLASSIC:
-			return "古剑流"
+			return "苍铁本家 · 专注太刀"
 	return "破势流"
 
 

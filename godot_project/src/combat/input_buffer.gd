@@ -13,10 +13,12 @@ const TRACKED_ACTIONS: Array[StringName] = [
 	&"dodge",
 	&"sheathe_carve",
 	&"valor_sheathe",
+	&"spirit_thrust",
 	&"art_1",
 	&"art_2",
 	&"use_potion",
 	&"use_whetstone",
+	&"lock_on",
 ]
 
 var _timers: Dictionary = {}
@@ -39,17 +41,20 @@ func clear() -> void:
 
 
 func handle_input_event(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_LEFT or event.button_index == MOUSE_BUTTON_RIGHT:
+	if GameState.mode == &"playing":
+		if event is InputEventMouseButton and event.pressed:
+			if event.button_index == MOUSE_BUTTON_LEFT or event.button_index == MOUSE_BUTTON_RIGHT:
+				use_mouse_aim = true
+		elif event is InputEventMouseMotion and event.relative.length_squared() > 4.0:
 			use_mouse_aim = true
-	elif event is InputEventKey and event.pressed and not event.echo:
+	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode in [KEY_J, KEY_K, KEY_F, KEY_Q, KEY_C]:
 			use_mouse_aim = false
 	elif event is InputEventJoypadButton or event is InputEventJoypadMotion:
 		use_mouse_aim = false
 
 
-func update(dt: float, world_mouse_iso: Vector2) -> void:
+func update(dt: float, world_mouse_ground: Vector2) -> void:
 	var dt_frames := dt * 60.0
 	for act in TRACKED_ACTIONS:
 		var rem: float = float(_timers.get(act, 0.0))
@@ -65,7 +70,7 @@ func update(dt: float, world_mouse_iso: Vector2) -> void:
 			_timers[&"attack"] = 0.0
 			_timers[&"spirit"] = 0.0
 
-	mouse_world = CombatMath.iso_to_world(world_mouse_iso)
+	mouse_world = world_mouse_ground
 
 	var mv := Input.get_vector(&"move_left", &"move_right", &"move_up", &"move_down")
 	move_vec = mv.limit_length(1.0)

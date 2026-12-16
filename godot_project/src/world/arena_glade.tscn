@@ -1,78 +1,49 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://src/world/arena_glade.gd" id="1_arena"]
-[ext_resource type="Script" path="res://src/entities/hunter.gd" id="2_hunter"]
-[ext_resource type="Script" path="res://src/entities/ignis_scythe_boss.gd" id="3_boss"]
-[ext_resource type="Script" path="res://src/combat/vfx_manager.gd" id="4_vfx"]
-[ext_resource type="Texture2D" path="res://assets/art/light_radial_soft.png" id="5_light"]
-[ext_resource type="Texture2D" path="res://assets/art/foreground_frame.png" id="6_fg"]
-[ext_resource type="Shader" path="res://assets/shaders/sunbeam_godray.gdshader" id="7_sunbeam_shader"]
-[ext_resource type="Shader" path="res://assets/shaders/painterly_oil_post.gdshader" id="8_oil_shader"]
-[ext_resource type="Texture2D" path="res://assets/art/canvas_grain.png" id="9_grain"]
+[ext_resource type="Script" path="res://src/world/arena_environment_3d.gd" id="2_env"]
+[ext_resource type="Script" path="res://src/entities/hunter.gd" id="3_hunter"]
+[ext_resource type="Script" path="res://src/entities/ignis_scythe_boss.gd" id="4_boss"]
+[ext_resource type="Script" path="res://src/combat/vfx_manager_3d.gd" id="5_vfx"]
+[ext_resource type="Shader" path="res://assets/shaders/sunbeam_godray.gdshader" id="6_sunbeam"]
+[ext_resource type="Shader" path="res://assets/shaders/painterly_oil_post.gdshader" id="7_oil"]
+[ext_resource type="Texture2D" path="res://assets/art/canvas_grain.png" id="8_grain"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_sunbeam"]
-shader = ExtResource("7_sunbeam_shader")
-shader_parameter/ray_color = Color(1, 0.78, 0.42, 0.28)
+shader = ExtResource("6_sunbeam")
+shader_parameter/ray_color = Color(1, 0.78, 0.42, 0.16)
 shader_parameter/ray_angle = -0.58
 shader_parameter/ray_speed = 0.22
 shader_parameter/ray_density = 5.5
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_oil_post"]
-shader = ExtResource("8_oil_shader")
-shader_parameter/oil_softness = 0.36
-shader_parameter/grain_strength = 0.06
-shader_parameter/vignette_strength = 0.44
-shader_parameter/warmth_highlights = 0.16
+shader = ExtResource("7_oil")
+shader_parameter/oil_softness = 0.08
+shader_parameter/grain_strength = 0.03
+shader_parameter/vignette_strength = 0.34
+shader_parameter/warmth_highlights = 0.03
 shader_parameter/flash_intensity = 0.0
 shader_parameter/flash_color = Color(1, 0.9, 0.7, 1)
-shader_parameter/canvas_grain_tex = ExtResource("9_grain")
+shader_parameter/canvas_grain_tex = ExtResource("8_grain")
 
-[node name="ArenaGlade" type="Node2D"]
+[node name="ArenaGlade" type="Node3D"]
 script = ExtResource("1_arena")
 
-[node name="WorldBackdrop" type="ColorRect" parent="."]
-z_index = -10
-offset_left = -2200.0
-offset_top = -1500.0
-offset_right = 2200.0
-offset_bottom = 1500.0
-color = Color(0.06, 0.09, 0.07, 1)
+[node name="ArenaEnvironment3D" type="Node3D" parent="."]
+script = ExtResource("2_env")
 
-[node name="DeepForestAmbient" type="CanvasModulate" parent="."]
-color = Color(0.36, 0.40, 0.43, 1)
+[node name="Hunter" type="Node3D" parent="."]
+script = ExtResource("3_hunter")
 
-[node name="GladeFloor" type="Sprite2D" parent="."]
-z_index = -2
+[node name="IgnisScytheBoss" type="Node3D" parent="."]
+script = ExtResource("4_boss")
 
-[node name="SunDirectionalLight" type="DirectionalLight2D" parent="."]
-rotation = -0.62
-color = Color(1, 0.85, 0.62, 1)
-energy = 1.05
+[node name="VFXLayer" type="Node3D" parent="."]
+script = ExtResource("5_vfx")
 
-[node name="CenterSunPool" type="PointLight2D" parent="."]
-position = Vector2(-20, -25)
-color = Color(1, 0.82, 0.48, 1)
-energy = 1.28
-texture = ExtResource("5_light")
-texture_scale = 2.65
-
-[node name="PerimeterBraziers" type="Node2D" parent="."]
-
-[node name="ActorsYSort" type="Node2D" parent="."]
-y_sort_enabled = true
-
-[node name="Hunter" type="Node2D" parent="ActorsYSort"]
-script = ExtResource("2_hunter")
-
-[node name="IgnisScytheBoss" type="Node2D" parent="ActorsYSort"]
-script = ExtResource("3_boss")
-
-[node name="VFXLayer" type="Node2D" parent="."]
-z_index = 6
-script = ExtResource("4_vfx")
-
-[node name="ArenaCamera" type="Camera2D" parent="."]
-zoom = Vector2(1.18, 1.18)
+[node name="ArenaCamera" type="Camera3D" parent="."]
+fov = 32.0
+current = true
 
 [node name="AtmosphereLayer" type="CanvasLayer" parent="."]
 layer = 2
@@ -85,20 +56,6 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-
-[node name="DioramaFrameLayer" type="CanvasLayer" parent="."]
-layer = 3
-
-[node name="ForegroundFrame" type="TextureRect" parent="DioramaFrameLayer"]
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-texture = ExtResource("6_fg")
-expand_mode = 1
-stretch_mode = 6
 
 [node name="OilPostLayer" type="CanvasLayer" parent="."]
 layer = 5

@@ -1,12 +1,12 @@
 class_name IgnisScytheBoss
-extends Node2D
+extends Node3D
 
-## Ignis Scythe Wyvern ("炽镰龙") — M1 Vertical Slice Flagship Monster
+## Ignis Scythe Wyvern ("炽镰龙") — M1 Vertical Slice Flagship Monster (True-3D Skeletal)
 ## Features 5 independent organic hitzone parts (Head, Throat, Torso, Legs, Tail),
 ## per-part localized recoil shudder, flinch, leg-trip & tail-sever topple,
 ## Enraged / Heated Tail / Exhausted (drooling + fireball misfire) / Weakened (<20%) states,
 ## 6 iconic telegraphed attacks (including true 360° rotating biteSpin blade wave),
-## and Sparring Forced-Attack training mode.
+## fair pre-impact telegraph lock & parry flash cue, and Sparring Forced-Attack training mode.
 
 signal attack_hit_player(raw_damage: float, origin: Vector2, is_roar: bool, applies_fire: bool)
 signal boss_slain
@@ -68,19 +68,33 @@ var walk_cycle: float = 0.0
 var decision_cooldown: float = 0.85
 var drool_timer: float = 0.0
 var _last_hit_token: int = 0
+var _prev_walk_sign: float = 0.0
+
+# Directional Impact & Living Hitstop State
+var last_hit_dir: Vector2 = Vector2.ZERO
+var hit_flash_timer: float = 0.0
+var hit_flash_part: StringName = &""
+var hit_squash: float = 0.0
+var hit_recoil_vec: Vector2 = Vector2.ZERO
+var attack_active_elapsed: float = 0.0
+var attack_active_duration: float = 0.24
+var windup_duration: float = 0.80
+var last_hunter_pos: Vector2 = Vector2(-240.0, 40.0)
+var strafe_dir: float = 1.0
+var strafe_flip_timer: float = 2.4
 
 # Active Projectiles & Ground Fire Pools
 var fireballs: Array[Dictionary] = []
 var fire_pools: Array[Dictionary] = []
 
 # Injected by ArenaGlade
-var vfx: VFXManager = null
-var visual: BossVisual = null
+var vfx: VFXManager3D = null
+var visual: BossRig3D = null
 
 
 func _ready() -> void:
-	visual = BossVisual.new()
-	visual.name = "BossVisual"
+	visual = BossRig3D.new()
+	visual.name = "BossRig3D"
 	add_child(visual)
 	reset_for_hunt()
 
@@ -118,18 +132,34 @@ func reset_for_hunt(spawn_pos: Vector2 = Vector2(210.0, -25.0)) -> void:
 	jaw_open = 0.0
 	body_tilt = 0.0
 	decision_cooldown = 1.0
+	last_hit_dir = Vector2.ZERO
+	hit_flash_timer = 0.0
+	hit_flash_part = &""
+	hit_squash = 0.0
+	hit_recoil_vec = Vector2.ZERO
+	attack_active_elapsed = 0.0
+	attack_active_duration = 0.24
+	windup_duration = 0.80
+	last_hunter_pos = Vector2(-240.0, 40.0)
+	_prev_walk_sign = 0.0
 	fireballs.clear()
 	fire_pools.clear()
-	_sync_iso_position()
+	_sync_3d_transform()
 
 
-func _sync_iso_position() -> void:
-	position = CombatMath.to_iso(world_pos, z)
+func _sync_3d_transform() -> void:
+	position = CombatMath.to_3d(world_pos, z)
+	# GLTF local +Z forward aligned with orthogonal ground facing
+	rotation.y = PI * 0.5 - facing
 	var c := cos(facing)
 	if c > 0.22:
 		visual_side = 1.0
 	elif c < -0.22:
 		visual_side = -1.0
+
+
+func is_parry_flash_active() -> bool:
+	return state == &"windup" and state_timer <= 0.24 and current_attack in [&"tailSlam", &"tailSweep", &"biteSpin", &"lungeBite"]
 
 
 func is_weakened() -> bool:
@@ -218,9 +248,13 @@ func force_enrage() -> void:
 
 
 func step(dt: float, hunter_pos: Vector2, arena_radius: float) -> void:
-	# Decay per-part localized shudder
+	last_hunter_pos = hunter_pos
+	# Decay per-part localized shudder & directional hit reactions
 	for k in part_recoil.keys():
-		part_recoil[k] = maxf(0.0, float(part_recoil[k]) - dt * 4.5)
+		part_recoil[k] = maxf(0.0, float(part_recoil[k]) - dt * 5.2)
+	hit_flash_timer = maxf(0.0, hit_flash_timer - dt)
+	hit_squash = maxf(0.0, hit_squash - dt * 2.6)
+	hit_recoil_vec = hit_recoil_vec.move_toward(Vector2.ZERO, dt * 6.5)
 
 	_step_projectiles_and_pools(dt, hunter_pos)
 
@@ -228,7 +262,7 @@ func step(dt: float, hunter_pos: Vector2, arena_radius: float) -> void:
 		body_tilt = lerpf(body_tilt, visual_side * 1.25, minf(1.0, dt * 4.0))
 		jaw_open = lerpf(jaw_open, 0.25, minf(1.0, dt * 4.0))
 		tail_lift_z = lerpf(tail_lift_z, 0.0, minf(1.0, dt * 5.0))
-		_sync_iso_position()
+		_sync_3d_transform()
 		if visual:
 			visual.sync_from_boss(self, dt)
 		return
@@ -307,10 +341,17 @@ func step(dt: float, hunter_pos: Vector2, arena_radius: float) -> void:
 
 	if vel.length() > 28.0 and state == &"stalk":
 		walk_cycle += dt * (4.6 if is_weakened() else 6.8)
+		var s := sin(walk_cycle)
+		if absf(s) > 0.88 and signf(s) != _prev_walk_sign:
+			_prev_walk_sign = signf(s)
+			AudioManager.play(&"boss_stomp", 0.10, 0.36)
+			if vfx:
+				vfx.spawn_dust(world_pos, 3, Color(0.84, 0.78, 0.64, 0.38))
 	else:
 		walk_cycle = lerpf(walk_cycle, 0.0, minf(1.0, dt * 6.0))
+		_prev_walk_sign = 0.0
 
-	_sync_iso_position()
+	_sync_3d_transform()
 	if visual:
 		visual.sync_from_boss(self, dt)
 
@@ -327,15 +368,29 @@ func _step_stalk(dt: float, eff_dt: float, hunter_pos: Vector2) -> void:
 	jaw_open = lerpf(jaw_open, 0.22 if exhausted else 0.0, minf(1.0, dt * 6.0))
 	tail_lift_z = lerpf(tail_lift_z, 0.0, minf(1.0, dt * 6.0))
 
+	strafe_flip_timer -= eff_dt
+	if strafe_flip_timer <= 0.0:
+		strafe_flip_timer = randf_range(1.8, 3.4)
+		strafe_dir = -strafe_dir
+
 	var to_h := hunter_pos - world_pos
 	var dist := to_h.length()
 	var desired_ang := to_h.angle()
 	facing = CombatMath.move_angle_toward(facing, desired_ang, (2.2 if exhausted else 3.2) * eff_dt)
 
+	var fwd_v := Vector2(cos(facing), sin(facing))
+	var tang_v := Vector2(-fwd_v.y, fwd_v.x)
 	var move_spd := 115.0 if is_weakened() else (130.0 if exhausted else (190.0 if enraged else 158.0))
-	if dist > 165.0:
-		vel = vel.move_toward(Vector2(cos(facing), sin(facing)) * move_spd, 620.0 * dt)
+	if dist > 280.0:
+		vel = vel.move_toward(fwd_v * move_spd, 620.0 * dt)
 		state = &"stalk"
+	elif dist > 145.0:
+		# Predatory flank-circling prowl instead of robotic straight march!
+		var prowl_dir := (fwd_v * 0.45 + tang_v * (strafe_dir * 0.72)).normalized()
+		vel = vel.move_toward(prowl_dir * move_spd, 620.0 * dt)
+		state = &"stalk"
+		if tail_heated and vfx and randf() < dt * 8.0:
+			vfx.spawn_hit_sparks(world_pos - fwd_v * 125.0, Color(1.0, 0.62, 0.22), 2, 160.0, 12.0)
 	else:
 		vel = vel.move_toward(Vector2.ZERO, 720.0 * dt)
 		state = &"idle"
@@ -401,18 +456,18 @@ func _start_attack(atk_id: StringName, hunter_pos: Vector2) -> void:
 	var to_h := hunter_pos - world_pos
 	match atk_id:
 		&"tailSlam":
-			state_timer = 0.82
+			state_timer = 0.90
 			facing = CombatMath.move_angle_toward(facing, to_h.angle(), 1.1)
 			slam_target_pos = world_pos + Vector2(cos(facing), sin(facing)) * minf(215.0, maxf(135.0, to_h.length()))
 			AudioManager.play(&"boss_grind", 0.06, 0.92)
 			if vfx:
 				vfx.spawn_hit_sparks(world_pos - Vector2(cos(facing), sin(facing)) * 95.0, Color(1.0, 0.64, 0.22), 10, 220.0, 54.0)
 		&"tailSweep":
-			state_timer = 0.64
+			state_timer = 0.76
 			sweep_center_angle = to_h.angle()
 			AudioManager.play(&"boss_swing", 0.08, 0.72)
 		&"biteSpin":
-			state_timer = 1.12
+			state_timer = 1.18
 			spin_angle = facing + PI
 			tail_heated = true
 			tail_heat_timer = 26.0
@@ -420,16 +475,17 @@ func _start_attack(atk_id: StringName, hunter_pos: Vector2) -> void:
 			if vfx:
 				vfx.add_floating_text(world_pos, "衔尾蓄力 · 熔旋斩!", Color(1.0, 0.56, 0.18), 1.15, true, 96.0)
 		&"fireball":
-			state_timer = 0.68
+			state_timer = 0.74
 			facing = CombatMath.move_angle_toward(facing, to_h.angle(), 1.3)
 		&"lungeBite":
-			state_timer = 0.58
+			state_timer = 0.72
 			facing = CombatMath.move_angle_toward(facing, to_h.angle(), 1.2)
 		&"roar":
-			state_timer = 0.52
+			state_timer = 0.66
 			AudioManager.play(&"boss_roar", 0.05, 1.0)
 		_:
 			state_timer = 0.65
+	windup_duration = maxf(0.1, state_timer)
 
 
 func _step_windup(dt: float, eff_dt: float, hunter_pos: Vector2) -> void:
@@ -438,8 +494,9 @@ func _step_windup(dt: float, eff_dt: float, hunter_pos: Vector2) -> void:
 
 	match current_attack:
 		&"tailSlam":
-			facing = CombatMath.move_angle_toward(facing, to_h.angle(), 2.2 * eff_dt)
-			slam_target_pos = world_pos + Vector2(cos(facing), sin(facing)) * (165.0 if tail_severed else 210.0)
+			if state_timer > 0.24:
+				facing = CombatMath.move_angle_toward(facing, to_h.angle(), 2.2 * eff_dt)
+				slam_target_pos = world_pos + Vector2(cos(facing), sin(facing)) * (165.0 if tail_severed else 210.0)
 			tail_lift_z = lerpf(tail_lift_z, 138.0, minf(1.0, dt * 6.5))
 		&"biteSpin":
 			# Iconic tail-bite metal grind sparks!
@@ -449,12 +506,14 @@ func _step_windup(dt: float, eff_dt: float, hunter_pos: Vector2) -> void:
 				var spark_p := world_pos + Vector2(cos(facing), sin(facing)) * 75.0
 				vfx.spawn_hit_sparks(spark_p, Color(1.0, 0.62, 0.18), 4, 240.0, 48.0)
 		&"fireball":
-			facing = CombatMath.move_angle_toward(facing, to_h.angle(), 2.8 * eff_dt)
+			if state_timer > 0.24:
+				facing = CombatMath.move_angle_toward(facing, to_h.angle(), 2.8 * eff_dt)
 			jaw_open = lerpf(jaw_open, 0.85, minf(1.0, dt * 7.0))
 			if vfx and not exhausted and randf() < dt * 12.0:
 				vfx.spawn_embers(world_pos + Vector2(cos(facing), sin(facing)) * 84.0, 2, Color(1.0, 0.50, 0.14), 52.0)
 		&"lungeBite":
-			facing = CombatMath.move_angle_toward(facing, to_h.angle(), 3.2 * eff_dt)
+			if state_timer > 0.24:
+				facing = CombatMath.move_angle_toward(facing, to_h.angle(), 3.2 * eff_dt)
 			jaw_open = lerpf(jaw_open, 0.92, minf(1.0, dt * 8.0))
 		&"roar":
 			jaw_open = lerpf(jaw_open, 1.0, minf(1.0, dt * 9.0))
@@ -467,9 +526,12 @@ func _step_windup(dt: float, eff_dt: float, hunter_pos: Vector2) -> void:
 
 
 func _enter_active_attack(hunter_pos: Vector2) -> void:
+	attack_active_elapsed = 0.0
 	match current_attack:
 		&"tailSlam":
 			state_timer = 0.24
+			attack_active_duration = 0.24
+			hit_squash = maxf(hit_squash, 0.22)
 			AudioManager.play(&"boss_swing", 0.05, 1.1)
 			tail_lift_z = 0.0
 			# Heavy Slam Impact VFX + Ground Cracks!
@@ -483,18 +545,21 @@ func _enter_active_attack(hunter_pos: Vector2) -> void:
 			HitstopManager.rumble(0.45, 0.85, 0.18)
 		&"tailSweep":
 			state_timer = 0.30
+			attack_active_duration = 0.30
 			AudioManager.play(&"boss_swing", 0.06, 1.05)
 			if vfx:
 				var reach := 165.0 if tail_severed else 212.0
 				vfx.add_slash_arc(world_pos, reach, sweep_center_angle - 1.35, sweep_center_angle + 1.35, Color(1.0, 0.52, 0.18, 0.82), 26.0, 0.28, 28.0)
 		&"biteSpin":
 			state_timer = 0.42
+			attack_active_duration = 0.42
 			spin_angle = facing
 			AudioManager.play(&"boss_swing", 0.04, 1.2)
 			AudioManager.play(&"boss_explosion", 0.05, 0.82)
 			camera_shake_requested.emit(13.0, Vector2(1, 0))
 		&"fireball":
 			state_timer = 0.22
+			attack_active_duration = 0.22
 			# Exhausted Boss has a 45% chance to misfire a pathetic black smoke puff!
 			if exhausted and randf() < 0.45:
 				AudioManager.play(&"dodge", 0.15, 0.7)
@@ -518,10 +583,12 @@ func _enter_active_attack(hunter_pos: Vector2) -> void:
 					})
 		&"lungeBite":
 			state_timer = 0.28
+			attack_active_duration = 0.28
 			AudioManager.play(&"boss_swing", 0.07, 1.0)
-			vel = Vector2(cos(facing), sin(facing)) * 490.0
+			vel = Vector2(cos(facing), sin(facing)) * 520.0
 		&"roar":
 			state_timer = 0.36
+			attack_active_duration = 0.36
 			camera_shake_requested.emit(11.0, Vector2(0, 1))
 			if vfx:
 				vfx.spawn_ring(world_pos, 285.0, Color(1.0, 0.82, 0.44, 0.75), 0.44, 34.0)
@@ -529,19 +596,21 @@ func _enter_active_attack(hunter_pos: Vector2) -> void:
 
 func _step_active_attack(dt: float, eff_dt: float, hunter_pos: Vector2) -> void:
 	state_timer -= eff_dt
+	attack_active_elapsed += eff_dt
 	var tail_reach := 168.0 if tail_severed else 218.0
 
 	match current_attack:
 		&"tailSlam":
-			if not attack_hit_delivered:
-				var hit_line := CombatMath.circle_intersects_capsule(hunter_pos, Hunter.HURT_RADIUS, world_pos, slam_target_pos, 46.0)
-				var hit_tip := hunter_pos.distance_to(slam_target_pos) <= 84.0
+			if not attack_hit_delivered and attack_active_elapsed <= 0.10:
+				var hit_line := CombatMath.circle_intersects_capsule(hunter_pos, Hunter.HURT_RADIUS, world_pos, slam_target_pos, 40.0)
+				var hit_tip := hunter_pos.distance_to(slam_target_pos) <= 76.0
 				if hit_line or hit_tip:
 					attack_hit_delivered = true
 					attack_hit_player.emit(44.0 if enraged else 36.0, slam_target_pos, false, tail_heated)
 		&"tailSweep":
-			if not attack_hit_delivered:
-				if CombatMath.circle_intersects_arc(hunter_pos, Hunter.HURT_RADIUS, world_pos, tail_reach, sweep_center_angle, -1.35, 1.35):
+			var sweep_r := 158.0 if tail_severed else 200.0
+			if not attack_hit_delivered and attack_active_elapsed <= 0.16:
+				if CombatMath.circle_intersects_arc(hunter_pos, Hunter.HURT_RADIUS, world_pos, sweep_r, sweep_center_angle, -1.35, 1.35):
 					attack_hit_delivered = true
 					attack_hit_player.emit(32.0 if enraged else 26.0, world_pos, false, tail_heated)
 		&"biteSpin":
@@ -557,13 +626,13 @@ func _step_active_attack(dt: float, eff_dt: float, hunter_pos: Vector2) -> void:
 					attack_hit_player.emit(54.0 if enraged else 46.0, world_pos, false, true)
 		&"lungeBite":
 			vel = vel.move_toward(Vector2.ZERO, 980.0 * dt)
-			if not attack_hit_delivered:
+			if not attack_hit_delivered and attack_active_elapsed <= 0.18:
 				var jaw_pos := world_pos + Vector2(cos(facing), sin(facing)) * 84.0
-				if hunter_pos.distance_to(jaw_pos) <= 68.0:
+				if hunter_pos.distance_to(jaw_pos) <= 62.0:
 					attack_hit_delivered = true
 					attack_hit_player.emit(30.0 if enraged else 24.0, jaw_pos, false, false)
 		&"roar":
-			if not attack_hit_delivered:
+			if not attack_hit_delivered and attack_active_elapsed <= 0.12:
 				if hunter_pos.distance_to(world_pos) <= 275.0:
 					attack_hit_delivered = true
 					attack_hit_player.emit(0.0, world_pos, true, false)
@@ -573,7 +642,8 @@ func _step_active_attack(dt: float, eff_dt: float, hunter_pos: Vector2) -> void:
 		if current_attack == &"tailSlam" and enraged and attack_phase == 0:
 			attack_phase = 1
 			state = &"windup"
-			state_timer = 0.54
+			state_timer = 0.62
+			windup_duration = 0.62
 			attack_hit_delivered = false
 			facing = CombatMath.move_angle_toward(facing, (hunter_pos - world_pos).angle(), 1.4)
 			slam_target_pos = world_pos + Vector2(cos(facing), sin(facing)) * (165.0 if tail_severed else 210.0)
@@ -637,15 +707,31 @@ func _step_projectiles_and_pools(dt: float, hunter_pos: Vector2) -> void:
 			fire_pools.remove_at(i)
 
 
-func receive_hunter_damage(part_id: StringName, dmg: float, hit_pos: Vector2, is_weak: bool) -> void:
+func receive_hunter_damage(
+	part_id: StringName,
+	dmg: float,
+	hit_pos: Vector2,
+	is_weak: bool,
+	hit_dir: Vector2 = Vector2.ZERO,
+	is_crit: bool = false
+) -> void:
 	if state == &"dead":
 		return
 	hp = maxf(0.0, hp - dmg)
 
-	# Localized per-part shudder & impact reaction!
+	# Directional localized per-part recoil, 2-frame Impact Hit Flash & Squash!
 	part_recoil[part_id] = 1.0
+	last_hit_dir = hit_dir
+	hit_flash_part = part_id
+	hit_flash_timer = 0.075 if (is_weak or is_crit) else 0.045
+	hit_squash = 0.24 if (is_weak or is_crit) else 0.13
+	var r_dir := hit_dir if hit_dir.length_squared() > 0.01 else Vector2(cos(facing), sin(facing))
+	hit_recoil_vec = r_dir * (1.0 if is_weak else 0.62)
+	if is_weak or is_crit:
+		if vfx:
+			vfx.spawn_dust(world_pos, 5, Color(0.76, 0.66, 0.48, 0.44))
 	if part_id == &"head" or part_id == &"throat":
-		jaw_open = maxf(jaw_open, 0.45)
+		jaw_open = maxf(jaw_open, 0.55 if is_weak else 0.38)
 
 	# Rage buildup
 	if not enraged:

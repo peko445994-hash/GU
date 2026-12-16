@@ -38,10 +38,16 @@ var _boss_hp_bar: ProgressBar = null
 var _boss_name_lbl: Label = null
 var _boss_tags_lbl: Label = null
 
-# Top-Right Clock & Actions
+# Top-Right Clock, Actions & Live Derivation Tree Panel
 var _clock_lbl: Label = null
 var _carts_lbl: Label = null
 var _mute_btn: Button = null
+var _combo_panel: PanelContainer = null
+var _combo_stance_lbl: Label = null
+var _combo_phase_lbl: Label = null
+var _combo_rows: Array[HBoxContainer] = []
+var _combo_key_lbls: Array[Label] = []
+var _combo_move_lbls: Array[Label] = []
 
 # Bottom Cheat-Sheet
 var _cheatsheet_lbl: Label = null
@@ -86,12 +92,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-func _make_panel_style(bg: Color = Color(0.10, 0.09, 0.07, 0.88), border: Color = Color(0.62, 0.48, 0.28, 0.90), radius: int = 8) -> StyleBoxFlat:
+func _make_panel_style(bg: Color = Color(0.085, 0.072, 0.058, 0.90), border: Color = Color(0.68, 0.52, 0.28, 0.92), radius: int = 6) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
-	sb.set_border_width_all(2)
+	sb.border_width_left = 2
+	sb.border_width_right = 2
+	sb.border_width_top = 3
+	sb.border_width_bottom = 2
 	sb.set_corner_radius_all(radius)
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
+	sb.shadow_size = 6
+	sb.shadow_offset = Vector2(0, 3)
 	sb.content_margin_left = 12
 	sb.content_margin_right = 12
 	sb.content_margin_top = 10
@@ -128,6 +140,7 @@ func _set_bar_color(bar: ProgressBar, fill: Color) -> void:
 func _make_button(text: String, accent: bool = false) -> Button:
 	var btn := Button.new()
 	btn.text = text
+	btn.focus_mode = Control.FOCUS_NONE
 	btn.custom_minimum_size = Vector2(0, 34)
 	var bg := Color(0.46, 0.30, 0.14, 0.95) if accent else Color(0.18, 0.15, 0.12, 0.92)
 	var hov := Color(0.62, 0.42, 0.18, 0.98) if accent else Color(0.28, 0.23, 0.17, 0.96)
@@ -153,6 +166,7 @@ func _build_ui() -> void:
 	_build_hunter_panel()
 	_build_boss_panel()
 	_build_top_right_panel()
+	_build_combo_route_panel()
 	_build_bottom_cheatsheet()
 	_build_tuning_drawer()
 	_build_loadout_overlay()
@@ -353,7 +367,7 @@ func _build_top_right_panel() -> void:
 	var btns := HBoxContainer.new()
 	btns.add_theme_constant_override("separation", 6)
 	vb.add_child(btns)
-	var tune_btn := _make_button("调参[Tab]")
+	var tune_btn := _make_button("调参[F1]")
 	tune_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tune_btn.pressed.connect(func(): _toggle_tuning_drawer())
 	btns.add_child(tune_btn)
@@ -367,11 +381,80 @@ func _build_top_right_panel() -> void:
 	btns.add_child(menu_btn)
 
 
+func _build_combo_route_panel() -> void:
+	_combo_panel = PanelContainer.new()
+	_combo_panel.name = "ComboRoutePanel"
+	_combo_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_combo_panel.offset_left = -295
+	_combo_panel.offset_right = -18
+	_combo_panel.offset_top = 124
+	_combo_panel.offset_bottom = 310
+	_combo_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_combo_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.08, 0.07, 0.06, 0.82), Color(0.68, 0.52, 0.28, 0.85), 8))
+	_hud_layer.add_child(_combo_panel)
+
+	var vb := VBoxContainer.new()
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_theme_constant_override("separation", 5)
+	_combo_panel.add_child(vb)
+
+	var hdr := HBoxContainer.new()
+	hdr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(hdr)
+
+	_combo_stance_lbl = Label.new()
+	_combo_stance_lbl.text = "收刀待机"
+	_combo_stance_lbl.add_theme_font_size_override("font_size", 14)
+	_combo_stance_lbl.add_theme_color_override("font_color", Color(0.98, 0.92, 0.78))
+	_combo_stance_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hdr.add_child(_combo_stance_lbl)
+
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hdr.add_child(sp)
+
+	_combo_phase_lbl = Label.new()
+	_combo_phase_lbl.text = "待机"
+	_combo_phase_lbl.add_theme_font_size_override("font_size", 12)
+	_combo_phase_lbl.add_theme_color_override("font_color", Color(1.0, 0.84, 0.36))
+	_combo_phase_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hdr.add_child(_combo_phase_lbl)
+
+	var sep := HSeparator.new()
+	sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(sep)
+
+	for _i in range(6):
+		var r := HBoxContainer.new()
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		r.add_theme_constant_override("separation", 8)
+		vb.add_child(r)
+
+		var kl := Label.new()
+		kl.custom_minimum_size = Vector2(56, 0)
+		kl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		kl.add_theme_font_size_override("font_size", 12)
+		kl.add_theme_stylebox_override("normal", _make_panel_style(Color(0.18, 0.14, 0.10, 0.95), Color(0.76, 0.58, 0.30, 0.85), 4))
+		kl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		r.add_child(kl)
+
+		var ml := Label.new()
+		ml.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ml.add_theme_font_size_override("font_size", 13)
+		ml.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		r.add_child(ml)
+
+		_combo_rows.append(r)
+		_combo_key_lbls.append(kl)
+		_combo_move_lbls.append(ml)
+
+
 func _build_bottom_cheatsheet() -> void:
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	panel.offset_left = -480
-	panel.offset_right = 480
+	panel.offset_left = -540
+	panel.offset_right = 540
 	panel.offset_top = -54
 	panel.offset_bottom = -14
 	panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.08, 0.07, 0.06, 0.80), Color(0.48, 0.38, 0.22, 0.75), 6))
@@ -446,12 +529,21 @@ func _build_tuning_drawer() -> void:
 	# Debug Checkboxes
 	var cb_hb := CheckBox.new()
 	cb_hb.text = "显示部位肉质判定圈"
+	cb_hb.focus_mode = Control.FOCUS_NONE
 	cb_hb.button_pressed = bool(GameState.tuning["show_hitboxes"])
 	cb_hb.toggled.connect(func(v: bool): GameState.tuning["show_hitboxes"] = v)
 	vb.add_child(cb_hb)
 
+	var cb_tel := CheckBox.new()
+	cb_tel.text = "显示地面预警轮廓 (关闭可纯看动作)"
+	cb_tel.focus_mode = Control.FOCUS_NONE
+	cb_tel.button_pressed = bool(GameState.tuning["show_telegraphs"])
+	cb_tel.toggled.connect(func(v: bool): GameState.tuning["show_telegraphs"] = v)
+	vb.add_child(cb_tel)
+
 	var cb_aim := CheckBox.new()
 	cb_aim.text = "攻击软锁微调辅助"
+	cb_aim.focus_mode = Control.FOCUS_NONE
 	cb_aim.button_pressed = bool(GameState.tuning["soft_aim_assist"])
 	cb_aim.toggled.connect(func(v: bool): GameState.tuning["soft_aim_assist"] = v)
 	vb.add_child(cb_aim)
@@ -539,7 +631,7 @@ func _build_loadout_overlay() -> void:
 	vb.add_child(title)
 
 	var sub := Label.new()
-	sub.text = "狩猎目标：炽镰龙（苍林空地） · 武器：苍铁长太刀 · 2.5D 油画质感动作狩猎"
+	sub.text = "狩猎目标：炽镰龙（苍林空地） · 武器：苍铁长太刀 · 3D 俯视角动作狩猎"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_color_override("font_color", Color(0.84, 0.78, 0.66))
 	vb.add_child(sub)
@@ -554,9 +646,9 @@ func _build_loadout_overlay() -> void:
 	st_row.add_theme_constant_override("separation", 10)
 	vb.add_child(st_row)
 	var styles_meta := [
+		[GameState.HuntingStyle.CLASSIC, "苍铁本家 (见切+特纳+登龙 · 推荐)"],
 		[GameState.HuntingStyle.BREAKER, "破势流 (勇气GP弹反)"],
 		[GameState.HuntingStyle.PHANTOM, "影步流 (武士道J回)"],
-		[GameState.HuntingStyle.CLASSIC, "古剑流 (公会双奥义)"],
 	]
 	for item in styles_meta:
 		var sid: int = item[0]
@@ -663,9 +755,9 @@ func _select_style(style_id: int) -> void:
 	_art2_row.visible = (style_id == GameState.HuntingStyle.CLASSIC)
 	match style_id:
 		GameState.HuntingStyle.BREAKER:
-			_style_desc_lbl.text = "【破势流】长按 [Q/LB] 进入 210° 蓄势纳刀（受流滑步可立即反斩）或派发纳刀连斩快速攒满 Y 槽；进入苍焰破势态后 [RMB/K] 刚刃一式自带 13F GP 弹反，挡招瞬间触发顿帧绝反！"
+			_style_desc_lbl.text = "【破势流】长按 [Alt/Q/侧键] 进入 210° 蓄势纳刀（受流滑步可立即反斩）或派发纳刀连斩快速攒满 Y 槽；进入苍焰破势态后 [右键/K] 刚刃一式自带 13F GP 弹反！"
 		GameState.HuntingStyle.PHANTOM:
-			_style_desc_lbl.text = "【影步流】在怪物命中的瞬间按 [Space/B] 触发 14F 完美见切，零伤进入疾影奔袭并直接派生 [追影一文字 → 无双断刃] 瞬升刃色！"
+			_style_desc_lbl.text = "【影步流】在怪物命中的瞬间按 [Space/B] 触发 16F 完美见切，零伤进入疾影奔袭并直接派生 [追影一文字 → 无双断刃] 瞬升刃色！"
 		GameState.HuntingStyle.CLASSIC:
 			_style_desc_lbl.text = "【古剑流】经典稳健太刀体验：可同时携带 2 枚狩猎奥义，拥有完整气刃三连 → 苍穹大回旋与方向袈裟踏步斩派生。"
 
@@ -726,6 +818,10 @@ func _build_result_overlay() -> void:
 func _on_mode_changed(new_mode: StringName) -> void:
 	_loadout_overlay.visible = (new_mode == &"loadout")
 	_result_overlay.visible = (new_mode == &"victory" or new_mode == &"defeat")
+	if new_mode == &"playing":
+		var fo := get_viewport().gui_get_focus_owner()
+		if fo:
+			fo.release_focus()
 	if new_mode == &"victory" or new_mode == &"defeat":
 		_populate_result_report(new_mode == &"victory")
 
@@ -807,14 +903,16 @@ func _process(_dt: float) -> void:
 			_art_bars[i].max_value = cost
 			_art_bars[i].value = cur
 			var ready_tag := " [就绪!]" if cur >= cost else ""
-			_art_labels[i].text = "[%d] %s%s" % [i + 1, str(info["short_name"]), ready_tag]
+			var key_hint := "1/X" if i == 0 else "2/C"
+			_art_labels[i].text = "[%s] %s%s" % [key_hint, str(info["short_name"]), ready_tag]
 			_art_labels[i].add_theme_color_override("font_color", info["accent"] if cur >= cost else Color(0.84, 0.78, 0.68))
 			_set_bar_color(_art_bars[i], info["accent"])
 
 	var pad_txt := " | 🎮 手柄已连接" if arena.input_buf.gamepad_connected else ""
 	var skill_txt := " · ".join(ArmorSkillDB.get_active_skill_labels(GameState.selected_armor_set_id))
-	_meta_lbl.text = "[R/H]回复药×%d  [T]砥石  [E]收刀/剥取%s\n%s" % [h.potions, pad_txt, skill_txt]
+	_meta_lbl.text = "[R]喝药(可走)×%d  [G]磨刀  [Shift]冲刺  [E]看破/收刀/剥取%s\n%s" % [h.potions, pad_txt, skill_txt]
 	_fireblight_lbl.visible = h.fireblight_timer > 0.0
+	_update_combo_route_panel(h)
 
 	# Boss Status
 	_boss_hp_bar.value = b.hp
@@ -844,25 +942,87 @@ func _process(_dt: float) -> void:
 	# Dynamic Bottom Style Cheat-Sheet
 	match GameState.selected_style:
 		GameState.HuntingStyle.BREAKER:
-			_cheatsheet_lbl.text = "【破势流】WASD移动 | LMB/J纵斩 | RMB/K气刃(破势态首段13F GP弹反!) | 长按Q/LB蓄势纳刀(210°受流+纳刀连斩) | F/双键方向袈裟斩 | Space翻滚 | 1奥义 | Tab调参对练"
+			_cheatsheet_lbl.text = "【破势流】WASD移动 | Tab/中键锁定 | 左键/右键连斩 | F袈裟 | 连段[E]看破 [Q/Alt]特纳双居合 | [Z]突刺登龙 | 立定长按Q破势纳刀 | F1调参"
 		GameState.HuntingStyle.PHANTOM:
-			_cheatsheet_lbl.text = "【影步流】WASD移动 | LMB/J纵斩 | RMB/K气刃 | Space/B瞬身见切(14F无敌→疾影奔袭→追影一文字→无双断刃升刃!) | F/双键方向袈裟斩 | 1奥义 | Tab调参对练"
+			_cheatsheet_lbl.text = "【影步流】WASD移动 | Tab/中键锁定 | 左键/右键连斩 | Space极限闪步 | F袈裟 | 连段[E]看破 [Q/Alt]特纳双居合 | [Z]突刺登龙 | F1调参"
 		GameState.HuntingStyle.CLASSIC:
-			_cheatsheet_lbl.text = "【古剑流】WASD移动 | LMB/J纵斩连段 | RMB/K气刃三连→苍穹大回旋升刃 | F/双键方向袈裟→踏步气刃 | Space翻滚 | 1/2双奥义 | Tab调参对练"
+			_cheatsheet_lbl.text = "【苍铁太刀】WASD移动 | Tab/中键锁定 | 左键纵斩 右键气刃 | F袈裟 | [E]看破 | [Q]特殊纳刀双居合 | [Z]突刺登龙 | R喝药 G磨刀 | F1调参"
 
 	# Live Frame Telemetry inside Tab Drawer
 	if _tuning_open:
 		var flags: PackedStringArray = PackedStringArray()
 		if h.is_in_valor_gp():
 			flags.append("GP_ACTIVE")
+		if h.is_in_foresight_evade():
+			flags.append("FORESIGHT")
+		if h.is_in_iai_counter():
+			flags.append("IAI_COUNTER")
 		if h.is_in_adept_window():
 			flags.append("ADEPT_WIN")
 		if h.is_invulnerable():
 			flags.append("IFRAME")
+		var lock_txt := "开" if arena.locked_on else "关"
 		_telemetry_lbl.text = (
-			"猎人状态: %s | 招式: %s (%.1fF)\n判定标记: %s\nBoss状态: %s (HP %d/%d | 耐力 %d)" % [
-				str(h.state), h.get_active_attack_name(), h.state_frame,
+			"猎人状态: %s | 招式: %s (%.1fF) | 锁定: %s\n判定标记: %s\nBoss状态: %s (HP %d/%d | 耐力 %d)" % [
+				str(h.state), h.get_active_attack_name(), h.state_frame, lock_txt,
 				", ".join(flags) if flags.size() > 0 else "NONE",
 				b.get_state_label(), int(b.hp), int(IgnisScytheBoss.MAX_HP), int(b.boss_stamina)
 			]
 		)
+
+
+func _update_combo_route_panel(h: Hunter) -> void:
+	if _combo_panel == null:
+		return
+	_combo_panel.visible = (GameState.mode == &"playing" and not _tuning_open)
+	if not _combo_panel.visible:
+		return
+
+	_combo_stance_lbl.text = h.get_active_attack_name()
+	if h.state == &"special_sheathe":
+		_combo_phase_lbl.text = "特纳双居合!"
+		_combo_phase_lbl.add_theme_color_override("font_color", Color(0.45, 0.92, 1.0))
+	elif h.foresight_counter_success:
+		_combo_phase_lbl.text = "看破成功!"
+		_combo_phase_lbl.add_theme_color_override("font_color", Color(0.45, 0.94, 1.0))
+	elif h.state == &"attack" and h.current_attack != null:
+		var atk := h.current_attack
+		if h.state_frame >= float(atk.combo_cancel_frame):
+			_combo_phase_lbl.text = "★可派生"
+			_combo_phase_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.34))
+		elif h.state_frame >= float(atk.active_start) and h.state_frame <= float(atk.active_end):
+			_combo_phase_lbl.text = "判定中"
+			_combo_phase_lbl.add_theme_color_override("font_color", Color(1.0, 0.62, 0.32))
+		else:
+			_combo_phase_lbl.text = "前摇"
+			_combo_phase_lbl.add_theme_color_override("font_color", Color(0.76, 0.72, 0.64))
+	elif h.state == &"dodge":
+		_combo_phase_lbl.text = "翻滚派生" if h.state_frame >= 14.0 else "无敌闪避"
+		_combo_phase_lbl.add_theme_color_override("font_color", Color(0.95, 0.84, 0.44))
+	else:
+		_combo_phase_lbl.text = "起手就绪"
+		_combo_phase_lbl.add_theme_color_override("font_color", Color(0.76, 0.90, 0.68))
+
+	var branches: Array[Dictionary] = LongbladeDB.get_available_branches(h)
+	for i in range(_combo_rows.size()):
+		if i >= branches.size():
+			_combo_rows[i].visible = false
+			continue
+		var br: Dictionary = branches[i]
+		_combo_rows[i].visible = true
+		_combo_key_lbls[i].text = str(br["key_hint"])
+		var lbl_txt: String = "→ %s" % str(br["label"])
+		var reason: String = str(br.get("reason", ""))
+		if not bool(br["enabled"]) and reason != "":
+			lbl_txt += " [%s]" % reason
+		_combo_move_lbls[i].text = lbl_txt
+
+		if bool(br["highlight"]):
+			_combo_key_lbls[i].add_theme_color_override("font_color", Color(1.0, 0.90, 0.48))
+			_combo_move_lbls[i].add_theme_color_override("font_color", Color(0.99, 0.96, 0.88))
+		elif bool(br["enabled"]):
+			_combo_key_lbls[i].add_theme_color_override("font_color", Color(0.84, 0.78, 0.66))
+			_combo_move_lbls[i].add_theme_color_override("font_color", Color(0.78, 0.74, 0.66))
+		else:
+			_combo_key_lbls[i].add_theme_color_override("font_color", Color(0.52, 0.50, 0.48))
+			_combo_move_lbls[i].add_theme_color_override("font_color", Color(0.56, 0.54, 0.52))
