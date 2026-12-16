@@ -1,0 +1,11 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://src/world/arena_glade.tscn" id="1_arena"]
+[ext_resource type="PackedScene" path="res://src/ui/combat_hud.tscn" id="2_hud"]
+
+[node name="Main" type="Node"]
+
+[node name="ArenaGlade" parent="." instance=ExtResource("1_arena")]
+
+[node name="CombatHUD" parent="." instance=ExtResource("2_hud")]
+arena_path = NodePath("../ArenaGlade")

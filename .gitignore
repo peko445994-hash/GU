@@ -1,0 +1,17 @@
+# Godot 4 generated caches & import metadata
+.godot/
+*.import
+export_presets.cfg
+*.translation
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Python cache
+__pycache__/
+*.pyc
